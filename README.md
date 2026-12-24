@@ -61,3 +61,8 @@ Usage data and profile data are stored locally. The user can revoke Usage Access
 
 
 Discord Android Rich Presence integration details: see `DISCORD_RPC_SETUP.md`.
+
+## v1.0.5 platform presence
+Open **Settings → Default gaming platform** and choose PlayStation, Xbox, Nintendo, PC, Android, iOS, Steam Deck, or Medal. The preference is persisted with Android DataStore. When the foreground app is classified as Games, Discord Rich Presence uses `Playing on <platform>` as its details line; other categories retain their own details. Android package icons are used for detected apps, with category classification based on package identity before display-name heuristics.
+
+Flaticon attribution: the generic handheld gaming icon is credited in Settings to Kalashnyk on Flaticon. Verify the current Flaticon license and attribution terms before redistribution.

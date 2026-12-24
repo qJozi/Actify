@@ -9,7 +9,7 @@ object DiscordRpc {
     external fun nativeStatus(): String
 
     fun start(applicationId: Long): Boolean = try { nativeStart(applicationId) } catch (_: Throwable) { false }
-    fun update(appName: String, category: String, startedAt: Long) { try { nativeUpdate(appName, category, startedAt) } catch (_: Throwable) {} }
+    fun update(appName: String, details: String, startedAt: Long) { try { nativeUpdate(appName, details, startedAt) } catch (_: Throwable) {} }
     fun clear() { try { nativeClear() } catch (_: Throwable) {} }
     fun status(): String = try { nativeStatus() } catch (_: Throwable) { "Unavailable" }
 }

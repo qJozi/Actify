@@ -102,9 +102,15 @@ class MainActivity : ComponentActivity() {
         if (!::discordOAuth.isInitialized || !::web.isInitialized) return
         scope.launch(Dispatchers.IO) {
             val status = discordOAuth.status().toString()
-            val active = ActifyDatabase.get(this@MainActivity).sessions().active()
+            val dao = ActifyDatabase.get(this@MainActivity).sessions()
+            val active = dao.active()?.takeUnless { it.packageName == packageName || it.packageName == "com.discord" }
+                ?: dao.recent().firstOrNull { it.packageName != packageName && it.packageName != "com.discord" }
+            val platform = UserPreferences(this@MainActivity).platform.first()
             withContext(Dispatchers.Main) {
-                if (active != null) DiscordRpc.update(active.appName, active.category, active.startedAt)
+                if (active != null) {
+                    val details = if (active.category.equals("Games", true)) "Playing on $platform" else active.category
+                    DiscordRpc.update(active.appName, details, active.startedAt)
+                }
                 else DiscordRpc.clear()
                 if (::web.isInitialized) web.evaluateJavascript("window.ActifyDiscordStatus && window.ActifyDiscordStatus(${JSONObject.quote(status)})", null)
             }
@@ -148,7 +154,9 @@ class MainActivity : ComponentActivity() {
         val fromTime = System.currentTimeMillis() - 24L*60*60*1000
         val sessions = db.sessions().since(fromTime)
         val now = System.currentTimeMillis()
-        val totals = sessions.groupBy { it.packageName }.mapValues { (_, rows) -> rows.sumOf { (it.endedAt ?: now) - it.startedAt } }.toList().sortedByDescending { it.second }
+        fun clippedDuration(session: com.actify.app.data.ActivitySession): Long =
+            ((session.endedAt ?: now).coerceAtMost(now) - session.startedAt.coerceAtLeast(fromTime)).coerceAtLeast(0L)
+        val totals = sessions.groupBy { it.packageName }.mapValues { (_, rows) -> rows.sumOf { clippedDuration(it) } }.filterValues { it > 0L }.toList().sortedByDescending { it.second }
         val apps = JSONArray()
         val pm = packageManager
         totals.forEach { (pkg, duration) ->
@@ -164,13 +172,14 @@ class MainActivity : ComponentActivity() {
         }
         val history = JSONArray()
         sessions.sortedByDescending { it.startedAt }.take(100).forEach { s ->
-            history.put(JSONObject().put("name",s.appName).put("category",s.category).put("startedAt",s.startedAt).put("endedAt",s.endedAt ?: JSONObject.NULL).put("duration",(s.endedAt ?: now)-s.startedAt))
+            history.put(JSONObject().put("name",s.appName).put("category",s.category).put("startedAt",s.startedAt).put("endedAt",s.endedAt ?: JSONObject.NULL).put("duration",clippedDuration(s)))
         }
-        val total = ActivityAnalyzer.totalMillis(sessions, now)
+        val total = sessions.sumOf { clippedDuration(it) }
+        val active = db.sessions().active() ?: sessions.firstOrNull { it.packageName != packageName && it.packageName != "com.discord" }
         return JSONObject().put("state",if (hasUsageAccess()) "active" else "inactive")
             .put("totalDuration",total).put("appCount",totals.size).put("sessionCount",sessions.size)
-            .put("current",db.sessions().active()?.let { val presence = PresenceBuilder.build(it); JSONObject().put("name",presence.title).put("category",it.category).put("state",presence.state).put("startedAt",presence.startedAt) } ?: JSONObject.NULL)
-            .put("apps",apps).put("sessions",history).put("updatedAt",now)
+            .put("current",active?.let { val presence = PresenceBuilder.build(it); JSONObject().put("name",presence.title).put("category",it.category).put("state",if (it.endedAt == null) presence.state else "Recently active · Last used app").put("startedAt",it.startedAt).put("iconPackage",it.packageName) } ?: JSONObject.NULL)
+            .put("apps",apps).put("sessions",history).put("platform",UserPreferences(this).platform.first()).put("updatedAt",now)
     }
 
     inner class ActifyBridge(private val ctx: Context) {
@@ -181,6 +190,12 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun refresh() { runOnUiThread { refreshDashboard() } }
         @JavascriptInterface fun getMotionEnabled(): Boolean = runBlocking(Dispatchers.IO) { UserPreferences(ctx).motion.first() }
         @JavascriptInterface fun setMotionEnabled(enabled: Boolean) { scope.launch(Dispatchers.IO) { UserPreferences(ctx).setMotionEnabled(enabled) } }
+        @JavascriptInterface fun getPlatform(): String = runBlocking(Dispatchers.IO) { UserPreferences(ctx).platform.first() }
+        @JavascriptInterface fun setPlatform(platform: String) {
+            val allowed = setOf("PlayStation", "Xbox", "Nintendo", "PC", "Android", "iOS", "Steam Deck", "Medal")
+            if (platform !in allowed) return
+            scope.launch(Dispatchers.IO) { UserPreferences(ctx).setPlatform(platform); publishDiscordStatus(); refreshDashboard() }
+        }
         @JavascriptInterface fun deleteActivityData() { scope.launch(Dispatchers.IO) { ActifyDatabase.get(ctx).sessions().clear(); withContext(Dispatchers.Main) { refreshDashboard(); web.evaluateJavascript("window.ActifyDataDeleted && window.ActifyDataDeleted()",null) } } }
         @JavascriptInterface fun connectDiscord() {
             runOnUiThread {

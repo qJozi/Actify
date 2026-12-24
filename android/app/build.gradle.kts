@@ -1,12 +1,13 @@
-import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
 }
-val localProperties = Properties()
-val localFile = rootProject.file("local.properties")
-if (localFile.exists()) localFile.inputStream().use { stream -> localProperties.load(stream) }
+
+val localProperties = java.util.Properties().apply {
+    val localFile = rootProject.file("local.properties")
+    if (localFile.exists()) localFile.inputStream().use { load(it) }
+}
 val discordClientId = (project.findProperty("DISCORD_CLIENT_ID") as String?)
     ?: localProperties.getProperty("DISCORD_CLIENT_ID")
     ?: "YOUR_DISCORD_CLIENT_ID"
@@ -18,8 +19,8 @@ android {
         applicationId = "com.actify.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10002
-        versionName = "1.0.2"
+        versionCode = 10003
+        versionName = "1.0.3"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++20" } }
         buildConfigField("String", "DISCORD_CLIENT_ID", "\"${discordClientId.replace("\"", "\\\"")}\"")
