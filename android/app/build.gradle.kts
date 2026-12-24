@@ -1,12 +1,12 @@
+import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
 }
-
-val localProperties = java.util.Properties().apply {
-    val localFile = rootProject.file("local.properties")
-    if (localFile.exists()) localFile.inputStream().use { load(it) }
+val localProperties = Properties()
+val localFile = rootProject.file("local.properties")
+if (localFile.exists()) localFile.inputStream().use { stream -> localProperties.load(stream) }
 }
 val discordClientId = (project.findProperty("DISCORD_CLIENT_ID") as String?)
     ?: localProperties.getProperty("DISCORD_CLIENT_ID")
