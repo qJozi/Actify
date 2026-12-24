@@ -7,7 +7,6 @@ plugins {
 val localProperties = Properties()
 val localFile = rootProject.file("local.properties")
 if (localFile.exists()) localFile.inputStream().use { stream -> localProperties.load(stream) }
-}
 val discordClientId = (project.findProperty("DISCORD_CLIENT_ID") as String?)
     ?: localProperties.getProperty("DISCORD_CLIENT_ID")
     ?: "YOUR_DISCORD_CLIENT_ID"
