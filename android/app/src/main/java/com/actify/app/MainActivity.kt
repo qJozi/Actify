@@ -14,6 +14,7 @@ import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.discord.socialsdk.DiscordSocialSdkInit
 import com.actify.app.data.ActifyDatabase
 import com.actify.app.data.UserPreferences
 import com.actify.app.ude.DetectionService
@@ -46,6 +47,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         discordOAuth = DiscordOAuth(this, BuildConfig.DISCORD_CLIENT_ID, DiscordOAuth.REDIRECT_URI)
+        try {
+            DiscordSocialSdkInit.setEngineActivity(this)
+            DiscordRpc.start(BuildConfig.DISCORD_CLIENT_ID.toLongOrNull() ?: 0L)
+        } catch (_: Throwable) { /* OAuth/dashboard remain usable if native SDK is unavailable. */ }
         pendingDiscordCallback = intent?.data
         window.statusBarColor = android.graphics.Color.rgb(17,19,22)
         window.navigationBarColor = android.graphics.Color.rgb(17,19,22)
@@ -95,7 +100,15 @@ class MainActivity : ComponentActivity() {
 
     private fun publishDiscordStatus() {
         if (!::discordOAuth.isInitialized || !::web.isInitialized) return
-        scope.launch(Dispatchers.IO) { val status = discordOAuth.status().toString(); withContext(Dispatchers.Main) { if (::web.isInitialized) web.evaluateJavascript("window.ActifyDiscordStatus && window.ActifyDiscordStatus(${JSONObject.quote(status)})", null) } }
+        scope.launch(Dispatchers.IO) {
+            val status = discordOAuth.status().toString()
+            val active = ActifyDatabase.get(this@MainActivity).sessions().active()
+            withContext(Dispatchers.Main) {
+                if (active != null) DiscordRpc.update(active.appName, active.category, active.startedAt)
+                else DiscordRpc.clear()
+                if (::web.isInitialized) web.evaluateJavascript("window.ActifyDiscordStatus && window.ActifyDiscordStatus(${JSONObject.quote(status)})", null)
+            }
+        }
     }
 
     private fun processDiscordCallback() {

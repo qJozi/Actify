@@ -58,3 +58,6 @@ Static JavaScript syntax (`node --check`) and Android manifest XML parsing passe
 ## Privacy
 
 Usage data and profile data are stored locally. The user can revoke Usage Access from Android settings and delete recorded activity from Actify Settings. The app does not read notifications, messages, screen contents, passwords or private conversations. Usage Access is sensitive and must remain explicitly user-granted.
+
+
+Discord Android Rich Presence integration details: see `DISCORD_RPC_SETUP.md`.

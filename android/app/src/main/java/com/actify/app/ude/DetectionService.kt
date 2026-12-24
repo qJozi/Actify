@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.actify.app.MainActivity
+import com.actify.app.DiscordRpc
 import com.actify.app.data.ActifyDatabase
 import kotlinx.coroutines.*
 
@@ -24,6 +25,7 @@ class DetectionService : Service() {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) scope.launch {
                 val now = System.currentTimeMillis()
                 db.sessions().active()?.let { db.sessions().close(it.id, now) }
+                DiscordRpc.clear()
                 lastPackage = null
             }
         }
@@ -47,7 +49,8 @@ class DetectionService : Service() {
     }
 
     private suspend fun restoreAndObserve() {
-        observer.poll()?.let { (pkg, at) -> if (pkg != packageName) begin(pkg, at) else { coordinator.onBackground(at); lastPackage = null } }
+        observer.poll()?.let { (pkg, at) -> if (pkg != packageName) begin(pkg, at) else { coordinator.onBackground(at); lastPackage = null; DiscordRpc.clear() } }
+        db.sessions().active()?.let { DiscordRpc.update(it.appName, it.category, it.startedAt) }
         while (currentCoroutineContext().isActive) {
             delay(15_000)
             observe()
@@ -58,7 +61,7 @@ class DetectionService : Service() {
     private suspend fun observe() {
         val foreground = observer.poll() ?: return
         val (pkg, at) = foreground
-        if (pkg == packageName) { coordinator.onBackground(at); lastPackage = null; return }
+        if (pkg == packageName) { coordinator.onBackground(at); lastPackage = null; DiscordRpc.clear(); return }
         if (pkg != lastPackage) begin(pkg, at)
     }
 
@@ -66,11 +69,12 @@ class DetectionService : Service() {
         if (pkg == lastPackage) return
         coordinator.onForeground(pkg, at)
         lastPackage = pkg
+        db.sessions().active()?.let { DiscordRpc.update(it.appName, it.category, it.startedAt) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
     override fun onBind(intent: Intent?): IBinder? = null
-    override fun onDestroy() { try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}; scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}; DiscordRpc.clear(); scope.cancel(); super.onDestroy() }
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Actify detection", NotificationManager.IMPORTANCE_LOW))
